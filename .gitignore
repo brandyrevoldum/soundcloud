@@ -1,0 +1,7 @@
+/.idea/
+/src-tauri/target/
+/src-tauri/node_modules/
+/src-tauri/gen/
+/src-ui/dist/
+/src-ui/node_modules/
+.DS_Store

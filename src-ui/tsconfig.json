@@ -1,0 +1,17 @@
+{
+    "compilerOptions": {
+        "target": "ESNext",
+        "module": "ESNext",
+        "jsx": "preserve",
+        "jsxImportSource": "solid-js",
+        "moduleResolution": "Bundler",
+        "allowSyntheticDefaultImports": true,
+        "esModuleInterop": true,
+        "types": [
+        "vite/client"
+        ],
+        "noEmit": true,
+        "isolatedModules": true,
+        "strictNullChecks": true
+    }
+}
