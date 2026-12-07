@@ -1,12 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "enables the default permissions",
+  "description": "The app's own overlay (mini player): events, dragging the window and the app commands.",
   "local": true,
-  "windows": [
-    "*"
+  "webviews": [
+    "overlay"
   ],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:window:allow-start-dragging",
+    "allow-set-overlay-bounds",
+    "allow-get-player-state",
+    "allow-player-control",
+    "allow-toggle-mini-player",
+    "allow-get-mini-mode"
   ]
 }

@@ -23,3 +23,142 @@ body, html {
     inset: 0;
     pointer-events: none;
 }
+
+/* ---- Mini player --------------------------------------------------------- */
+
+.overlay-root.is-mini {
+    pointer-events: auto;
+}
+
+.mini-player {
+    --accent: #ff5500;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: stretch;
+    background: #111;
+    color: #f2f2f2;
+    font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    cursor: default;
+}
+
+.mini-cover {
+    flex: 0 0 auto;
+    aspect-ratio: 1;
+    height: 100%;
+    background: #222;
+}
+
+.mini-cover img,
+.mini-cover-empty {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.mini-cover-empty {
+    background: linear-gradient(135deg, #ff7700, #ff3300);
+    opacity: 0.6;
+}
+
+.mini-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 36px 8px 12px;
+}
+
+.mini-text {
+    min-width: 0;
+}
+
+.mini-title,
+.mini-artist {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mini-title {
+    font-weight: 600;
+}
+
+.mini-artist {
+    color: #9a9a9a;
+    font-size: 12px;
+}
+
+.mini-controls {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: -6px;
+}
+
+.mini-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.mini-button:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.mini-button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.mini-button.mini-play {
+    width: 34px;
+    height: 34px;
+    background: var(--accent);
+    color: #fff;
+}
+
+.mini-button.mini-play:hover {
+    background: #ff6a1f;
+}
+
+.mini-button.is-liked {
+    color: var(--accent);
+}
+
+.mini-button.mini-expand {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+    color: #9a9a9a;
+}
+
+.mini-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+}
+
+.mini-progress-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: width 1s linear;
+}

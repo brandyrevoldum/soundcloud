@@ -19,20 +19,43 @@
         "resizable": true,
         "fullscreen": false,
         "transparent": false,
+        // Shown from lib.rs once the saved size/position (or mini mode) is applied.
+        "visible": false,
         "additionalBrowserArgs": "--enable-features=msWebView2EnableDraggableRegions --disable-features=ElasticOverscroll"
       }
     ],
     "security": {
-      "assetProtocol": {
-        "scope": [
-          "**"
-        ],
-        "enable": true
+      // Applies to the app's own overlay page (soundcloud.com keeps its own CSP).
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: https://*.sndcdn.com",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "object-src": "'none'",
+        "frame-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'"
       },
-      "csp": null
+      // Same, plus what Vite's dev server needs for hot reload.
+      "devCsp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: https://*.sndcdn.com",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost ws://localhost:3000 http://localhost:3000",
+        "object-src": "'none'",
+        "frame-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'"
+      },
+      // SUID injects <style> tags; keep 'unsafe-inline' working for styles only.
+      "dangerousDisableAssetCspModification": ["style-src"]
     },
     "macOSPrivateApi": true,
-    "withGlobalTauri": true
+    "withGlobalTauri": false
   },
   "bundle": {
     "active": true,

@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "soundcloud-page",
+  "description": "soundcloud.com may only report what is playing; nothing else.",
+  "local": false,
+  "webviews": [
+    "background"
+  ],
+  "remote": {
+    "urls": [
+      "https://soundcloud.com/*",
+      "https://*.soundcloud.com/*"
+    ]
+  },
+  "permissions": [
+    "allow-report-player-state"
+  ]
+}

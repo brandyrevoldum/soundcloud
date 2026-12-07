@@ -1,35 +1,313 @@
-use tauri::Manager;
+mod links;
+mod session;
 
-const BACKGROUND_URL: &str = "https://soundcloud.com/";
+use serde::{Deserialize, Serialize};
+use session::{Bounds, SessionStore};
+use std::sync::Mutex;
+use tauri::menu::{CheckMenuItem, Menu, Submenu};
+use tauri::webview::{NewWindowResponse, WebviewBuilder};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
+    Url, WebviewUrl, Wry,
+};
+use tauri_plugin_window_state::StateFlags;
+
+const HOME_URL: &str = "https://soundcloud.com/";
+const MAIN_WINDOW: &str = "main";
+const BACKGROUND: &str = "background";
+const OVERLAY: &str = "overlay";
 const OVERLAY_IDLE_SIZE: f64 = 1.0;
+const MINI_WIDTH: f64 = 380.0;
+const MINI_HEIGHT: f64 = 96.0;
+
+const MENU_MINI: &str = "mini-player";
+const MENU_DARK: &str = "dark-theme";
+
+/// What the SoundCloud page reports about the current track (see inject/page.js).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+struct PlayerState {
+    url: String,
+    title: String,
+    artist: String,
+    artwork: Option<String>,
+    playing: bool,
+    liked: bool,
+    has_track: bool,
+    progress: Option<f64>,
+}
+
+#[derive(Default)]
+struct AppState {
+    player: Mutex<PlayerState>,
+    /// `Some(normal window bounds)` while the mini player is open.
+    mini: Mutex<Option<Bounds>>,
+}
+
+struct MenuItems {
+    mini: CheckMenuItem<Wry>,
+    dark: CheckMenuItem<Wry>,
+}
+
+// ---------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------
 
 #[tauri::command]
 fn set_overlay_bounds(
-    app: tauri::AppHandle,
+    app: AppHandle,
     x: f64,
     y: f64,
     width: f64,
     height: f64,
 ) -> Result<(), String> {
-    let overlay = app
-        .get_webview("overlay")
-        .ok_or_else(|| "overlay webview not found".to_string())?;
+    set_overlay_rect(&app, x, y, width, height).map_err(|error| error.to_string())
+}
 
-    overlay
-        .set_bounds(tauri::Rect {
-            position: tauri::LogicalPosition::new(x, y).into(),
-            size: tauri::LogicalSize::new(
-                width.max(OVERLAY_IDLE_SIZE),
-                height.max(OVERLAY_IDLE_SIZE),
-            )
-            .into(),
-        })
+/// Called every time the track, play state or page changes (SoundCloud page only).
+#[tauri::command]
+fn report_player_state(
+    app: AppHandle,
+    webview: tauri::Webview,
+    state: tauri::State<'_, AppState>,
+    player: PlayerState,
+) -> Result<(), String> {
+    if webview.label() != BACKGROUND {
+        return Err("not allowed".into());
+    }
+
+    // Remember the page so the next launch opens it again.
+    if let Ok(url) = Url::parse(&player.url) {
+        if url.scheme() == "https" && url.host_str() == Some("soundcloud.com") {
+            app.state::<SessionStore>()
+                .update(|s| s.last_url = Some(url.to_string()));
+        }
+    }
+
+    let mut current = state.player.lock().unwrap();
+    if *current != player {
+        *current = player.clone();
+        drop(current);
+        let _ = app.emit_to(OVERLAY, "player-state", player);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_player_state(state: tauri::State<'_, AppState>) -> PlayerState {
+    state.player.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn player_control(app: AppHandle, action: String) -> Result<(), String> {
+    if !matches!(action.as_str(), "toggle" | "next" | "previous" | "like") {
+        return Err(format!("unknown action: {action}"));
+    }
+    let background = app
+        .get_webview(BACKGROUND)
+        .ok_or("SoundCloud webview not found")?;
+    background
+        .eval(format!("window.__scx && window.__scx.control({action:?})"))
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn toggle_mini_player(app: AppHandle) -> Result<(), String> {
+    toggle_mini(&app).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn get_mini_mode(state: tauri::State<'_, AppState>) -> bool {
+    state.mini.lock().unwrap().is_some()
+}
+
+// ---------------------------------------------------------------------------
+// Overlay / mini player
+// ---------------------------------------------------------------------------
+
+fn set_overlay_rect(app: &AppHandle, x: f64, y: f64, width: f64, height: f64) -> tauri::Result<()> {
+    let Some(overlay) = app.get_webview(OVERLAY) else {
+        return Ok(());
+    };
+    overlay.set_bounds(tauri::Rect {
+        position: LogicalPosition::new(x, y).into(),
+        size: LogicalSize::new(width.max(OVERLAY_IDLE_SIZE), height.max(OVERLAY_IDLE_SIZE)).into(),
+    })
+}
+
+fn main_window(app: &AppHandle) -> tauri::Result<tauri::Window> {
+    app.get_window(MAIN_WINDOW)
+        .ok_or_else(|| tauri::Error::WindowNotFound)
+}
+
+fn set_menu_checked(app: &AppHandle, mini: Option<bool>, dark: Option<bool>) {
+    if let Some(items) = app.try_state::<MenuItems>() {
+        if let Some(value) = mini {
+            let _ = items.mini.set_checked(value);
+        }
+        if let Some(value) = dark {
+            let _ = items.dark.set_checked(value);
+        }
+    }
+}
+
+fn toggle_mini(app: &AppHandle) -> tauri::Result<()> {
+    let is_mini = app.state::<AppState>().mini.lock().unwrap().is_some();
+    if is_mini {
+        exit_mini(app)
+    } else {
+        let window = main_window(app)?;
+        if window.is_fullscreen()? {
+            // Leave fullscreen first; macOS animates this, so mini mode is a second press.
+            window.set_fullscreen(false)?;
+            set_menu_checked(app, Some(false), None);
+            return Ok(());
+        }
+        if window.is_maximized()? {
+            window.unmaximize()?;
+        }
+        let position = window.outer_position()?;
+        let size = window.inner_size()?;
+        enter_mini(
+            app,
+            Bounds {
+                x: position.x,
+                y: position.y,
+                width: size.width,
+                height: size.height,
+            },
+        )
+    }
+}
+
+/// `normal` is where the window goes back to when the mini player closes.
+fn enter_mini(app: &AppHandle, normal: Bounds) -> tauri::Result<()> {
+    let window = main_window(app)?;
+    *app.state::<AppState>().mini.lock().unwrap() = Some(normal);
+    app.state::<SessionStore>()
+        .update(|s| s.mini_restore = Some(normal));
+
+    window.set_decorations(false)?;
+    window.set_resizable(false)?;
+    window.set_always_on_top(true)?;
+    window.set_size(LogicalSize::new(MINI_WIDTH, MINI_HEIGHT))?;
+
+    set_overlay_rect(app, 0.0, 0.0, MINI_WIDTH, MINI_HEIGHT)?;
+    if let Some(overlay) = app.get_webview(OVERLAY) {
+        overlay.set_focus()?;
+    }
+    app.emit_to(OVERLAY, "mini-mode", true)?;
+    set_menu_checked(app, Some(true), None);
+    Ok(())
+}
+
+fn exit_mini(app: &AppHandle) -> tauri::Result<()> {
+    let window = main_window(app)?;
+    let normal = app.state::<AppState>().mini.lock().unwrap().take();
+    app.state::<SessionStore>().update(|s| s.mini_restore = None);
+
+    window.set_always_on_top(false)?;
+    window.set_decorations(true)?;
+    window.set_resizable(true)?;
+    if let Some(bounds) = normal {
+        window.set_size(PhysicalSize::new(bounds.width, bounds.height))?;
+        window.set_position(PhysicalPosition::new(bounds.x, bounds.y))?;
+    }
+
+    set_overlay_rect(app, 0.0, 0.0, OVERLAY_IDLE_SIZE, OVERLAY_IDLE_SIZE)?;
+    if let Some(background) = app.get_webview(BACKGROUND) {
+        background.set_focus()?;
+    }
+    app.emit_to(OVERLAY, "mini-mode", false)?;
+    set_menu_checked(app, Some(false), None);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Theme
+// ---------------------------------------------------------------------------
+
+fn page_script(dark: bool) -> String {
+    let css = serde_json::to_string(include_str!("inject/dark.css")).expect("css to json");
+    include_str!("inject/page.js")
+        .replace("__SCX_DARK__", if dark { "true" } else { "false" })
+        .replace("__SCX_CSS__", &css)
+}
+
+fn toggle_dark(app: &AppHandle) {
+    let store = app.state::<SessionStore>();
+    store.update(|s| s.dark_theme = !s.dark_theme);
+    let dark = store.get().dark_theme;
+    if let Some(background) = app.get_webview(BACKGROUND) {
+        let _ = background.eval(format!("window.__scx && window.__scx.setDark({dark})"));
+    }
+    set_menu_checked(app, None, Some(dark));
+}
+
+// ---------------------------------------------------------------------------
+// Startup
+// ---------------------------------------------------------------------------
+
+/// The last SoundCloud page, or the home page.
+fn start_url(last_url: Option<&str>) -> Url {
+    last_url
+        .and_then(|url| Url::parse(url).ok())
+        .filter(|url| url.scheme() == "https" && url.host_str() == Some("soundcloud.com"))
+        .unwrap_or_else(|| HOME_URL.parse().unwrap())
+}
+
+#[cfg(desktop)]
+fn build_menu(app: &tauri::App, dark: bool) -> tauri::Result<()> {
+    let menu = Menu::default(app.handle())?;
+    let mini = CheckMenuItem::with_id(
+        app,
+        MENU_MINI,
+        "Mini Player",
+        true,
+        false,
+        Some("CmdOrCtrl+Shift+M"),
+    )?;
+    let dark = CheckMenuItem::with_id(
+        app,
+        MENU_DARK,
+        "Dark Theme",
+        true,
+        dark,
+        Some("CmdOrCtrl+Shift+D"),
+    )?;
+    let player = Submenu::with_items(app, "Player", true, &[&mini, &dark])?;
+    menu.append(&player)?;
+    app.set_menu(menu)?;
+    app.manage(MenuItems { mini, dark });
+
+    app.on_menu_event(|app, event| match event.id().as_ref() {
+        MENU_MINI => {
+            if let Err(error) = toggle_mini(app) {
+                log::warn!("mini player: {error}");
+            }
+        }
+        MENU_DARK => toggle_dark(app),
+        _ => {}
+    });
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(
+            // Size, position, maximized and fullscreen. Decorations and visibility
+            // are left out because mini mode changes them on purpose.
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    StateFlags::SIZE
+                        | StateFlags::POSITION
+                        | StateFlags::MAXIMIZED
+                        | StateFlags::FULLSCREEN,
+                )
+                .build(),
+        )
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -38,6 +316,11 @@ pub fn run() {
                         .build(),
                 )?;
             }
+
+            let session = SessionStore::load(app.handle());
+            let saved = session.get();
+            app.manage(session);
+            app.manage(AppState::default());
 
             #[cfg(desktop)]
             {
@@ -48,35 +331,83 @@ pub fn run() {
                     .first()
                     .expect("missing main window config")
                     .clone();
+                // The window-state plugin restores size and position as this is built.
                 let window =
                     tauri::window::WindowBuilder::from_config(app, &window_config)?.build()?;
                 let window_size = window.inner_size()?;
-                let origin = tauri::LogicalPosition::new(0, 0);
+                let origin = LogicalPosition::new(0, 0);
 
-                let background = tauri::webview::WebviewBuilder::new(
-                    "background",
-                    tauri::WebviewUrl::External(BACKGROUND_URL.parse().unwrap()),
+                let nav_app = app.handle().clone();
+                let popup_app = app.handle().clone();
+                let background = WebviewBuilder::new(
+                    BACKGROUND,
+                    WebviewUrl::External(start_url(saved.last_url.as_deref())),
                 )
-                .auto_resize();
+                .auto_resize()
+                .initialization_script(page_script(saved.dark_theme))
+                .on_navigation(move |url| links::allow_navigation(&nav_app, url))
+                .on_new_window(move |url, _features| {
+                    if links::allow_new_window(&popup_app, &url) {
+                        NewWindowResponse::Allow
+                    } else {
+                        NewWindowResponse::Deny
+                    }
+                });
                 let background = window.add_child(background, origin, window_size)?;
 
-                let overlay = tauri::webview::WebviewBuilder::new(
-                    "overlay",
-                    tauri::WebviewUrl::App("index.html".into()),
-                )
-                .transparent(true);
+                let overlay = WebviewBuilder::new(OVERLAY, WebviewUrl::App("index.html".into()))
+                    .transparent(true);
                 window.add_child(
                     overlay,
                     origin,
-                    tauri::LogicalSize::new(OVERLAY_IDLE_SIZE, OVERLAY_IDLE_SIZE),
+                    LogicalSize::new(OVERLAY_IDLE_SIZE, OVERLAY_IDLE_SIZE),
                 )?;
 
-                background.set_focus()?;
+                build_menu(app, saved.dark_theme)?;
+
+                // Quit while in mini mode -> reopen in mini mode, with the normal
+                // bounds still remembered for when it's closed.
+                if let Some(normal) = saved.mini_restore {
+                    enter_mini(app.handle(), normal)?;
+                } else {
+                    background.set_focus()?;
+                }
+                window.show()?;
             }
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_overlay_bounds,])
+        .invoke_handler(tauri::generate_handler![
+            set_overlay_bounds,
+            report_player_state,
+            get_player_state,
+            player_control,
+            toggle_mini_player,
+            get_mini_mode,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn start_url_only_reopens_soundcloud_pages() {
+        assert_eq!(
+            start_url(Some("https://soundcloud.com/discover")).as_str(),
+            "https://soundcloud.com/discover"
+        );
+        assert_eq!(start_url(Some("https://evil.example/")).as_str(), HOME_URL);
+        assert_eq!(start_url(Some("https://secure.soundcloud.com/x")).as_str(), HOME_URL);
+        assert_eq!(start_url(None).as_str(), HOME_URL);
+    }
+
+    #[test]
+    fn page_script_is_filled_in() {
+        let script = page_script(true);
+        assert!(!script.contains("__SCX_"));
+        assert!(script.contains("let dark = true;"));
+    }
 }
