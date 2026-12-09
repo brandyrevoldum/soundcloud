@@ -6,10 +6,30 @@ import MiniPlayer from "./MiniPlayer";
 export const Container: Component = () => {
     const [mini, setMini] = createSignal(false);
 
-    onMount(async () => {
-        const unlisten = await listen<boolean>("mini-mode", (event) => setMini(event.payload));
-        onCleanup(unlisten);
-        setMini(await getMiniMode());
+    onMount(() => {
+        let alive = true;
+        let unlisten: (() => void) | undefined;
+
+        void (async () => {
+            try {
+                const cleanup = await listen<boolean>("mini-mode", (event) => {
+                    if (alive) setMini(event.payload);
+                });
+                if (!alive) {
+                    cleanup();
+                    return;
+                }
+                unlisten = cleanup;
+                setMini(await getMiniMode());
+            } catch (error) {
+                console.error("Could not initialize mini-player mode", error);
+            }
+        })();
+
+        onCleanup(() => {
+            alive = false;
+            unlisten?.();
+        });
     });
 
     return (

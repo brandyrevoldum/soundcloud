@@ -8,7 +8,7 @@ use tauri::menu::{CheckMenuItem, Menu, Submenu};
 use tauri::webview::{NewWindowResponse, WebviewBuilder};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
-    Url, WebviewUrl, Wry,
+    Url, WebviewUrl, WindowEvent, Wry,
 };
 use tauri_plugin_window_state::StateFlags;
 
@@ -42,6 +42,9 @@ struct AppState {
     player: Mutex<PlayerState>,
     /// `Some(normal window bounds)` while the mini player is open.
     mini: Mutex<Option<Bounds>>,
+    /// Serializes native window transitions. Menu events and overlay commands
+    /// can arrive close together, and changing decorations/size is not atomic.
+    mini_transition: Mutex<()>,
 }
 
 struct MenuItems {
@@ -130,8 +133,24 @@ fn set_overlay_rect(app: &AppHandle, x: f64, y: f64, width: f64, height: f64) ->
         return Ok(());
     };
     overlay.set_bounds(tauri::Rect {
-        position: LogicalPosition::new(x, y).into(),
-        size: LogicalSize::new(width.max(OVERLAY_IDLE_SIZE), height.max(OVERLAY_IDLE_SIZE)).into(),
+        position: LogicalPosition::new(
+            if x.is_finite() { x } else { 0.0 },
+            if y.is_finite() { y } else { 0.0 },
+        )
+        .into(),
+        size: LogicalSize::new(
+            if width.is_finite() {
+                width.max(OVERLAY_IDLE_SIZE)
+            } else {
+                OVERLAY_IDLE_SIZE
+            },
+            if height.is_finite() {
+                height.max(OVERLAY_IDLE_SIZE)
+            } else {
+                OVERLAY_IDLE_SIZE
+            },
+        )
+        .into(),
     })
 }
 
@@ -152,7 +171,9 @@ fn set_menu_checked(app: &AppHandle, mini: Option<bool>, dark: Option<bool>) {
 }
 
 fn toggle_mini(app: &AppHandle) -> tauri::Result<()> {
-    let is_mini = app.state::<AppState>().mini.lock().unwrap().is_some();
+    let app_state = app.state::<AppState>();
+    let _transition = app_state.mini_transition.lock().unwrap();
+    let is_mini = app_state.mini.lock().unwrap().is_some();
     if is_mini {
         exit_mini(app)
     } else {
@@ -183,28 +204,35 @@ fn toggle_mini(app: &AppHandle) -> tauri::Result<()> {
 /// `normal` is where the window goes back to when the mini player closes.
 fn enter_mini(app: &AppHandle, normal: Bounds) -> tauri::Result<()> {
     let window = main_window(app)?;
-    *app.state::<AppState>().mini.lock().unwrap() = Some(normal);
-    app.state::<SessionStore>()
-        .update(|s| s.mini_restore = Some(normal));
 
     window.set_decorations(false)?;
-    window.set_resizable(false)?;
+    // Mini mode starts compact, but remains user-resizable. The overlay is
+    // resized with the native window in the event handler installed at setup.
+    window.set_resizable(true)?;
     window.set_always_on_top(true)?;
     window.set_size(LogicalSize::new(MINI_WIDTH, MINI_HEIGHT))?;
 
     set_overlay_rect(app, 0.0, 0.0, MINI_WIDTH, MINI_HEIGHT)?;
     if let Some(overlay) = app.get_webview(OVERLAY) {
-        overlay.set_focus()?;
+        // Focus is a convenience; it should not make startup or a mode
+        // switch fail when the OS refuses focus-stealing.
+        let _ = overlay.set_focus();
     }
-    app.emit_to(OVERLAY, "mini-mode", true)?;
+
+    // Commit the logical state only after the native window and overlay have
+    // reached mini mode. This prevents a failed platform operation from
+    // persisting a mode the user never actually entered.
+    *app.state::<AppState>().mini.lock().unwrap() = Some(normal);
+    app.state::<SessionStore>()
+        .update(|s| s.mini_restore = Some(normal));
+    let _ = app.emit_to(OVERLAY, "mini-mode", true);
     set_menu_checked(app, Some(true), None);
     Ok(())
 }
 
 fn exit_mini(app: &AppHandle) -> tauri::Result<()> {
     let window = main_window(app)?;
-    let normal = app.state::<AppState>().mini.lock().unwrap().take();
-    app.state::<SessionStore>().update(|s| s.mini_restore = None);
+    let normal = *app.state::<AppState>().mini.lock().unwrap();
 
     window.set_always_on_top(false)?;
     window.set_decorations(true)?;
@@ -216,9 +244,12 @@ fn exit_mini(app: &AppHandle) -> tauri::Result<()> {
 
     set_overlay_rect(app, 0.0, 0.0, OVERLAY_IDLE_SIZE, OVERLAY_IDLE_SIZE)?;
     if let Some(background) = app.get_webview(BACKGROUND) {
-        background.set_focus()?;
+        let _ = background.set_focus();
     }
-    app.emit_to(OVERLAY, "mini-mode", false)?;
+
+    *app.state::<AppState>().mini.lock().unwrap() = None;
+    app.state::<SessionStore>().update(|s| s.mini_restore = None);
+    let _ = app.emit_to(OVERLAY, "mini-mode", false);
     set_menu_checked(app, Some(false), None);
     Ok(())
 }
@@ -334,6 +365,10 @@ pub fn run() {
                 // The window-state plugin restores size and position as this is built.
                 let window =
                     tauri::window::WindowBuilder::from_config(app, &window_config)?.build()?;
+                // Keep this explicit because the window is created manually
+                // (`create: false`) and must remain resizable after any saved
+                // state or mini-mode transition has been applied.
+                window.set_resizable(true)?;
                 let window_size = window.inner_size()?;
                 let origin = LogicalPosition::new(0, 0);
 
@@ -362,6 +397,33 @@ pub fn run() {
                     origin,
                     LogicalSize::new(OVERLAY_IDLE_SIZE, OVERLAY_IDLE_SIZE),
                 )?;
+
+                let resize_app = app.handle().clone();
+                let resize_window = window.clone();
+                window.on_window_event(move |event| {
+                    if let WindowEvent::Resized(_) = event {
+                        let in_mini = resize_app
+                            .state::<AppState>()
+                            .mini
+                            .lock()
+                            .map(|state| state.is_some())
+                            .unwrap_or(false);
+                        if in_mini {
+                            if let (Ok(size), Ok(scale)) =
+                                (resize_window.inner_size(), resize_window.scale_factor())
+                            {
+                                let logical = size.to_logical::<f64>(scale);
+                                let _ = set_overlay_rect(
+                                    &resize_app,
+                                    0.0,
+                                    0.0,
+                                    logical.width,
+                                    logical.height,
+                                );
+                            }
+                        }
+                    }
+                });
 
                 build_menu(app, saved.dark_theme)?;
 

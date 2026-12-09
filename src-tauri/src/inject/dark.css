@@ -1,14 +1,21 @@
 /* Dark theme for soundcloud.com.
- * SoundCloud has no dark mode of its own, so the whole page is inverted and
- * hue-rotated (white -> black, the orange stays orange). Pictures are inverted a
- * second time so artwork, avatars and video look normal again. */
+ * SoundCloud has no dark mode of its own, so the page is inverted and
+ * hue-rotated (white -> black, the orange stays orange). Pictures are inverted
+ * a second time so artwork, avatars and video keep their original colors. */
 
 html.scx-dark {
+    background: #111 !important;
+    color-scheme: dark;
+}
+
+html.scx-dark body {
+    /* WebKit paints the root background separately. Transform body instead
+     * of html so the viewport cannot remain white. */
+    background: #fff !important; /* becomes black under the transform */
     filter: invert(1) hue-rotate(180deg);
-    background: #fff !important; /* becomes pure black */
 }
 
 /* (no space before :not, it applies to the same element) */
-html.scx-dark :is(img, video, iframe, [style*="background-image"]):not(:is(img, video, iframe, [style*="background-image"]) *) {
+html.scx-dark body :is(img, video, iframe, [style*="background-image"]):not(:is(img, video, iframe, [style*="background-image"]) *) {
     filter: invert(1) hue-rotate(180deg);
 }

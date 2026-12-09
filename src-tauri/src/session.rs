@@ -76,8 +76,14 @@ impl SessionStore {
             if let Some(dir) = path.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
-            if let Err(error) = std::fs::write(path, bytes) {
-                log::warn!("could not save session: {error}");
+            // Replace the session atomically. A force-quit or machine restart
+            // during a direct write should not leave the next launch with a
+            // truncated JSON file.
+            let temporary = path.with_extension("json.tmp");
+            if let Err(error) = std::fs::write(&temporary, bytes) {
+                log::warn!("could not stage session save: {error}");
+            } else if let Err(error) = std::fs::rename(&temporary, path) {
+                log::warn!("could not commit session save: {error}");
             }
         }
     }

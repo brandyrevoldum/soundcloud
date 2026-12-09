@@ -13,6 +13,7 @@ const ControlButton: Component<{
     label: string;
     action?: PlayerAction;
     onClick?: () => void;
+    disabled?: boolean;
     class?: string;
     children: JSX.Element;
 }> = (props) => (
@@ -21,7 +22,16 @@ const ControlButton: Component<{
         class={`mini-button ${props.class ?? ""}`}
         title={props.label}
         aria-label={props.label}
-        onClick={() => (props.onClick ? props.onClick() : props.action && playerControl(props.action))}
+        disabled={props.disabled}
+        onClick={() => {
+            if (props.onClick) {
+                props.onClick();
+            } else if (props.action) {
+                void playerControl(props.action).catch((error) => {
+                    console.error(`Mini-player action failed: ${props.action}`, error);
+                });
+            }
+        }}
     >
         {props.children}
     </button>
@@ -30,10 +40,30 @@ const ControlButton: Component<{
 export const MiniPlayer: Component = () => {
     const [player, setPlayer] = createSignal<PlayerState | null>(null);
 
-    onMount(async () => {
-        const unlisten = await listen<PlayerState>("player-state", (event) => setPlayer(event.payload));
-        onCleanup(unlisten);
-        setPlayer(await getPlayerState());
+    onMount(() => {
+        let alive = true;
+        let unlisten: (() => void) | undefined;
+
+        void (async () => {
+            try {
+                const cleanup = await listen<PlayerState>("player-state", (event) => {
+                    if (alive) setPlayer(event.payload);
+                });
+                if (!alive) {
+                    cleanup();
+                    return;
+                }
+                unlisten = cleanup;
+                setPlayer(await getPlayerState());
+            } catch (error) {
+                console.error("Could not initialize mini-player", error);
+            }
+        })();
+
+        onCleanup(() => {
+            alive = false;
+            unlisten?.();
+        });
     });
 
     const hasTrack = () => player()?.hasTrack ?? false;
@@ -57,10 +87,15 @@ export const MiniPlayer: Component = () => {
                 </div>
 
                 <div class="mini-controls">
-                    <ControlButton label="Previous" action="previous">
+                    <ControlButton label="Previous" action="previous" disabled={!hasTrack()}>
                         <SkipPreviousIcon fontSize="small"/>
                     </ControlButton>
-                    <ControlButton label={player()?.playing ? "Pause" : "Play"} action="toggle" class="mini-play">
+                    <ControlButton
+                        label={player()?.playing ? "Pause" : "Play"}
+                        action="toggle"
+                        disabled={!hasTrack()}
+                        class="mini-play"
+                    >
                         <Show when={player()?.playing} fallback={<PlayArrowIcon/>}>
                             <PauseIcon/>
                         </Show>
@@ -71,6 +106,7 @@ export const MiniPlayer: Component = () => {
                     <ControlButton
                         label={player()?.liked ? "Unlike" : "Like"}
                         action="like"
+                        disabled={!hasTrack()}
                         class={player()?.liked ? "is-liked" : ""}
                     >
                         <Show when={player()?.liked} fallback={<FavoriteBorderIcon fontSize="small"/>}>
@@ -80,7 +116,11 @@ export const MiniPlayer: Component = () => {
                 </div>
             </div>
 
-            <ControlButton label="Back to full window" onClick={() => toggleMiniPlayer()} class="mini-expand">
+            <ControlButton
+                label="Back to full window"
+                onClick={() => void toggleMiniPlayer().catch((error) => console.error("Could not exit mini-player", error))}
+                class="mini-expand"
+            >
                 <OpenInFullIcon fontSize="small"/>
             </ControlButton>
 
