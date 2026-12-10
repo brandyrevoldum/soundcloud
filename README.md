@@ -45,5 +45,7 @@ https://nodejs.org/
 - **Outside links open in your browser**: gate.sc redirects, `target="_blank"` links and plain clicks on non-SoundCloud links (`src-tauri/src/links.rs`). Google/Apple/Facebook sign-in pop-ups stay in the app.
 - **Mini player** (Player → Mini Player, `⌘⇧M`): a small always-on-top window with cover, title, artist, play/pause, previous/next, like and progress. Drag it anywhere; the ⤢ button goes back to the full window.
 - **Dark theme** (Player → Dark Theme, `⌘⇧D`): CSS injected into soundcloud.com (`src-tauri/src/inject/dark.css`).
+- **System theme and preferences** (Player menu): follow the OS theme, start in mini-player mode, enable track notifications, and choose orange, purple, or blue accents.
+- **Playback controls**: seek and volume sliders, shuffle, repeat, media-key support, keyboard shortcuts, and a system tray menu.
 
 Security: the SoundCloud page can only call `report_player_state` (`capabilities/soundcloud.json`); the overlay has a strict CSP and the asset protocol is off.

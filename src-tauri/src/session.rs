@@ -22,6 +22,11 @@ pub struct Bounds {
 pub struct Session {
     pub last_url: Option<String>,
     pub dark_theme: bool,
+    pub auto_theme: bool,
+    pub launch_mini: bool,
+    pub always_on_top: bool,
+    pub notifications: bool,
+    pub accent: String,
     /// Set while the mini player is open: the bounds of the normal window.
     pub mini_restore: Option<Bounds>,
 }
@@ -31,6 +36,11 @@ impl Default for Session {
         Self {
             last_url: None,
             dark_theme: true,
+            auto_theme: false,
+            launch_mini: false,
+            always_on_top: false,
+            notifications: true,
+            accent: "#ff5500".into(),
             mini_restore: None,
         }
     }

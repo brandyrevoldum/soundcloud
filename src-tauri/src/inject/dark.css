@@ -1,21 +1,159 @@
-/* Dark theme for soundcloud.com.
- * SoundCloud has no dark mode of its own, so the page is inverted and
- * hue-rotated (white -> black, the orange stays orange). Pictures are inverted
- * a second time so artwork, avatars and video keep their original colors. */
+/* SoundCloud's web UI is light by default. Keep the dark theme semantic
+ * instead of applying a page-wide invert filter: inversion makes the dark
+ * header white, damages icons, and leaves dynamically-created surfaces light. */
 
 html.scx-dark {
-    background: #111 !important;
     color-scheme: dark;
+    --scx-bg: #111;
+    --scx-surface: #1b1b1b;
+    --scx-surface-raised: #242424;
+    --scx-border: #383838;
+    --scx-text: #f2f2f2;
+    --scx-text-muted: #a7a7a7;
+
+    /* Variables used by SoundCloud's current and classic layouts. */
+    --background-color: var(--scx-bg) !important;
+    --background-surface-color: var(--scx-surface) !important;
+    --background-highlight-color: var(--scx-surface-raised) !important;
+    --container-background-color: var(--scx-surface) !important;
+    --surface-color: var(--scx-surface) !important;
+    --surface-rgb: 27, 27, 27 !important;
+    --divider-color-outer: var(--scx-border) !important;
+    --divider-color-inner: var(--scx-border) !important;
+    --font-primary-color: var(--scx-text) !important;
+    --font-secondary-color: var(--scx-text-muted) !important;
+    --text-color-main: var(--scx-text) !important;
+    --text-color-secondary: var(--scx-text-muted) !important;
+    --primary-color: var(--scx-text) !important;
+    --button-secondary-background-color: var(--scx-surface-raised) !important;
+    --button-secondary-font-color: var(--scx-text) !important;
+    --component-border-color: var(--scx-border) !important;
+    --shd-bg-darker: var(--scx-bg) !important;
+    --shd-bg-primary: var(--scx-surface) !important;
+    --shd-bg-lighter: var(--scx-surface-raised) !important;
+    background: var(--scx-bg) !important;
+    --scx-accent: #ff5500;
 }
 
-html.scx-dark body {
-    /* WebKit paints the root background separately. Transform body instead
-     * of html so the viewport cannot remain white. */
-    background: #fff !important; /* becomes black under the transform */
-    filter: invert(1) hue-rotate(180deg);
+html.scx-dark body,
+html.scx-dark #app,
+html.scx-dark #content,
+html.scx-dark .l-container,
+html.scx-dark .l-content,
+html.scx-dark .l-main,
+html.scx-dark .frontContent,
+html.scx-dark .collection,
+html.scx-dark .collection__section,
+html.scx-dark .home {
+    background: var(--scx-bg) !important;
+    color: var(--scx-text) !important;
 }
 
-/* (no space before :not, it applies to the same element) */
-html.scx-dark body :is(img, video, iframe, [style*="background-image"]):not(:is(img, video, iframe, [style*="background-image"]) *) {
-    filter: invert(1) hue-rotate(180deg);
+/* Navigation and fixed chrome. */
+html.scx-dark .header,
+html.scx-dark .header__navMenu,
+html.scx-dark .header__navWrapper,
+html.scx-dark .headerMenu,
+html.scx-dark .headerMenu.m-light,
+html.scx-dark .l-top,
+html.scx-dark .l-fixed-top-one-column > .l-top,
+html.scx-dark .header__searchContainer {
+    background: var(--scx-surface) !important;
+    color: var(--scx-text) !important;
+    border-color: var(--scx-border) !important;
+}
+
+/* Cards, lists, sidebars, menus, dialogs, and the playback area. */
+html.scx-dark .sound,
+html.scx-dark .soundList,
+html.scx-dark .trackItem,
+html.scx-dark .compactTrackListItem,
+html.scx-dark .playlist,
+html.scx-dark .sidebar,
+html.scx-dark .sidebarModule,
+html.scx-dark .card,
+html.scx-dark .tile,
+html.scx-dark .linkMenu,
+html.scx-dark .dropdownMenu,
+html.scx-dark .headerMenu,
+html.scx-dark .modal,
+html.scx-dark .g-modal-section,
+html.scx-dark .tabs__headingContainer,
+html.scx-dark .tabs__tabs,
+html.scx-dark .playbackSoundBadge,
+html.scx-dark .playbackTimeline {
+    background-color: var(--scx-surface) !important;
+    color: var(--scx-text) !important;
+    border-color: var(--scx-border) !important;
+}
+
+html.scx-dark .sound:hover,
+html.scx-dark .trackItem:hover,
+html.scx-dark .compactTrackListItem:hover,
+html.scx-dark .headerMenu__link:hover,
+html.scx-dark .linkMenu__item:hover,
+html.scx-dark .sc-button:hover {
+    background-color: var(--scx-surface-raised) !important;
+}
+
+html.scx-dark body :where(h1, h2, h3, h4, h5, h6, p, span, label, li, dt, dd),
+html.scx-dark body :where(.sc-text, .sc-type-light, .sc-type-medium, .sc-type-small, .soundTitle__title, .soundTitle__usernameTitleContainer) {
+    color: var(--scx-text) !important;
+}
+
+html.scx-dark body :where(a, a:visited, .sc-link-light, .sc-link-dark, .sc-button, button) {
+    color: var(--scx-text) !important;
+}
+
+html.scx-dark body :where(.sc-type-light, .sc-type-small, .soundTitle__uploadTime, .commentItem__timestamp, .sc-ministats, .sc-text-secondary) {
+    color: var(--scx-text-muted) !important;
+}
+
+html.scx-dark body :where(input, textarea, select, .sc-input, .headerSearch__input) {
+    background: var(--scx-surface-raised) !important;
+    color: var(--scx-text) !important;
+    border-color: var(--scx-border) !important;
+}
+
+html.scx-dark body :where(input, textarea, select)::placeholder {
+    color: var(--scx-text-muted) !important;
+}
+
+html.scx-dark body :where(hr, .sc-border-light, .sc-border-dark, .commentForm, .soundList__item) {
+    border-color: var(--scx-border) !important;
+}
+
+/* React-created surfaces often carry their light color inline. */
+html.scx-dark body [style*="background-color: white"],
+html.scx-dark body [style*="background-color: rgb(255, 255, 255)"],
+html.scx-dark body [style*="background: white"],
+html.scx-dark body [style*="background: rgb(255, 255, 255)"] {
+    background: var(--scx-surface) !important;
+    color: var(--scx-text) !important;
+}
+
+html.scx-dark body ::selection {
+    color: #fff !important;
+    background: #ff5500 !important;
+}
+
+html.scx-dark body ::-webkit-scrollbar-track {
+    background: var(--scx-bg) !important;
+}
+
+html.scx-dark body ::-webkit-scrollbar-thumb {
+    background: #555 !important;
+}
+
+html.scx-dark body :where(.sc-button-cta, .sc-button-selected, .playControl.playing, .sc-button-like.sc-button-selected) {
+    background-color: var(--scx-accent) !important;
+    border-color: var(--scx-accent) !important;
+    color: #fff !important;
+}
+
+/* Accent presets also work in light mode; the root variable is updated by
+ * the native Player menu without changing the page's background theme. */
+html :where(.sc-button-cta, .sc-button-selected, .playControl.playing, .sc-button-like.sc-button-selected) {
+    background-color: var(--scx-accent, #ff5500) !important;
+    border-color: var(--scx-accent, #ff5500) !important;
 }

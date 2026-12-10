@@ -17,7 +17,7 @@ tauri-build = { version = "2.5.3", features = ["config-json5"] }
 
 [dependencies]
 log = "0.4.29"
-tauri = { version = "2.9.4", features = ["macos-private-api", "devtools", "unstable"] }
+tauri = { version = "2.9.4", features = ["macos-private-api", "devtools", "unstable", "tray-icon"] }
 tauri-plugin-log = "2.7.1"
 tauri-plugin-opener = "2"
 tauri-plugin-window-state = "2"

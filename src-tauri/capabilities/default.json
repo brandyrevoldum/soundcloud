@@ -12,6 +12,12 @@
     "allow-set-overlay-bounds",
     "allow-get-player-state",
     "allow-player-control",
+    "allow-player-seek",
+    "allow-player-volume",
+    "allow-get-accent",
+    "allow-get-page-ready",
+    "allow-show-page-error",
+    "allow-reload-soundcloud",
     "allow-toggle-mini-player",
     "allow-get-mini-mode"
   ]

@@ -30,6 +30,42 @@ body, html {
     pointer-events: auto;
 }
 
+.overlay-root.is-error {
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    box-sizing: border-box;
+    pointer-events: auto;
+    background: #111;
+    color: #f2f2f2;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.page-error {
+    max-width: 360px;
+    text-align: center;
+}
+
+.page-error h1 {
+    margin: 0 0 8px;
+    font-size: 20px;
+}
+
+.page-error p {
+    margin: 0 0 16px;
+    color: #aaa;
+}
+
+.page-error button {
+    border: 0;
+    border-radius: 6px;
+    padding: 8px 18px;
+    background: #ff5500;
+    color: #fff;
+    cursor: pointer;
+    font: inherit;
+}
+
 .mini-player {
     --accent: #ff5500;
     position: absolute;
@@ -100,6 +136,36 @@ body, html {
     margin-left: -6px;
 }
 
+.mini-extra-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.mini-range-label {
+    flex: 1 1 auto;
+    min-width: 40px;
+}
+
+.mini-volume {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 96px;
+}
+
+.mini-range {
+    width: 100%;
+    height: 3px;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.mini-volume-range {
+    flex: 1;
+}
+
 .mini-button {
     display: inline-flex;
     align-items: center;
@@ -147,6 +213,11 @@ body, html {
     color: var(--accent);
 }
 
+.mini-button.is-active {
+    color: var(--accent);
+    background: rgba(255, 85, 0, 0.16);
+}
+
 .mini-button.mini-expand {
     position: absolute;
     top: 6px;
@@ -170,4 +241,39 @@ body, html {
     height: 100%;
     background: var(--accent);
     transition: width 1s linear;
+}
+
+.mini-queue {
+    position: absolute;
+    z-index: 3;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    max-height: min(260px, 70%);
+    overflow: auto;
+    padding: 8px;
+    border: 1px solid #444;
+    border-radius: 8px;
+    background: rgba(20, 20, 20, 0.97);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.mini-queue-title {
+    margin-bottom: 5px;
+    color: #fff;
+    font-weight: 700;
+}
+
+.mini-queue-item {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px 4px;
+    border-top: 1px solid #333;
+}
+
+.mini-queue-item span,
+.mini-queue-empty {
+    color: #aaa;
+    font-size: 11px;
 }

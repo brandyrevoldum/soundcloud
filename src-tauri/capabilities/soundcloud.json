@@ -13,6 +13,7 @@
     ]
   },
   "permissions": [
-    "allow-report-player-state"
+    "allow-report-player-state",
+    "allow-report-page-ready"
   ]
 }

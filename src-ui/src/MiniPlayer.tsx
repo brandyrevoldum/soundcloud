@@ -5,9 +5,14 @@ import PauseIcon from "@suid/icons-material/Pause";
 import PlayArrowIcon from "@suid/icons-material/PlayArrow";
 import SkipNextIcon from "@suid/icons-material/SkipNext";
 import SkipPreviousIcon from "@suid/icons-material/SkipPrevious";
+import ShuffleIcon from "@suid/icons-material/Shuffle";
+import RepeatIcon from "@suid/icons-material/Repeat";
+import QueueMusicIcon from "@suid/icons-material/QueueMusic";
+import VolumeOffIcon from "@suid/icons-material/VolumeOff";
+import VolumeUpIcon from "@suid/icons-material/VolumeUp";
 import { listen } from "@tauri-apps/api/event";
-import { createSignal, onCleanup, onMount, Show, type Component, type JSX } from "solid-js";
-import { getPlayerState, playerControl, toggleMiniPlayer, type PlayerAction, type PlayerState } from "./lib/player";
+import { createSignal, onCleanup, onMount, For, Show, type Component, type JSX } from "solid-js";
+import { getAccent, getPlayerState, playerControl, playerSeek, playerVolume, toggleMiniPlayer, type PlayerAction, type PlayerState } from "./lib/player";
 
 const ControlButton: Component<{
     label: string;
@@ -39,6 +44,8 @@ const ControlButton: Component<{
 
 export const MiniPlayer: Component = () => {
     const [player, setPlayer] = createSignal<PlayerState | null>(null);
+    const [accent, setAccent] = createSignal("#ff5500");
+    const [showQueue, setShowQueue] = createSignal(false);
 
     onMount(() => {
         let alive = true;
@@ -55,6 +62,9 @@ export const MiniPlayer: Component = () => {
                 }
                 unlisten = cleanup;
                 setPlayer(await getPlayerState());
+                setAccent(await getAccent());
+                const unlistenAccent = await listen<string>("accent-changed", (event) => setAccent(event.payload));
+                onCleanup(unlistenAccent);
             } catch (error) {
                 console.error("Could not initialize mini-player", error);
             }
@@ -69,7 +79,7 @@ export const MiniPlayer: Component = () => {
     const hasTrack = () => player()?.hasTrack ?? false;
 
     return (
-        <section class="mini-player" data-tauri-drag-region>
+        <section class="mini-player" style={{ "--accent": accent() }} data-tauri-drag-region>
             <div class="mini-cover" data-tauri-drag-region>
                 <Show when={player()?.artwork} fallback={<div class="mini-cover-empty" data-tauri-drag-region/>}>
                     {(src) => <img src={src()} alt="" draggable={false} data-tauri-drag-region/>}
@@ -103,6 +113,15 @@ export const MiniPlayer: Component = () => {
                     <ControlButton label="Next" action="next">
                         <SkipNextIcon fontSize="small"/>
                     </ControlButton>
+                    <ControlButton label={player()?.shuffle ? "Disable shuffle" : "Enable shuffle"} action="shuffle" class={player()?.shuffle ? "is-active" : ""}>
+                        <ShuffleIcon fontSize="small"/>
+                    </ControlButton>
+                    <ControlButton label={player()?.repeat ? "Disable repeat" : "Enable repeat"} action="repeat" class={player()?.repeat ? "is-active" : ""}>
+                        <RepeatIcon fontSize="small"/>
+                    </ControlButton>
+                    <ControlButton label={showQueue() ? "Hide queue" : "Show queue"} onClick={() => setShowQueue(!showQueue())} class={showQueue() ? "is-active" : ""}>
+                        <QueueMusicIcon fontSize="small"/>
+                    </ControlButton>
                     <ControlButton
                         label={player()?.liked ? "Unlike" : "Like"}
                         action="like"
@@ -113,6 +132,36 @@ export const MiniPlayer: Component = () => {
                             <FavoriteIcon fontSize="small"/>
                         </Show>
                     </ControlButton>
+                </div>
+                <div class="mini-extra-controls">
+                    <label class="mini-range-label" title="Seek">
+                        <input
+                            class="mini-range"
+                            type="range"
+                            min="0"
+                            max="1"
+                            step="0.01"
+                            value={player()?.progress ?? 0}
+                            aria-label="Seek"
+                            disabled={!hasTrack()}
+                            onInput={(event) => void playerSeek(Number(event.currentTarget.value)).catch(console.error)}
+                        />
+                    </label>
+                    <label class="mini-volume" title="Volume">
+                        <Show when={(player()?.volume ?? 1) > 0} fallback={<VolumeOffIcon fontSize="small"/>}>
+                            <VolumeUpIcon fontSize="small"/>
+                        </Show>
+                        <input
+                            class="mini-range mini-volume-range"
+                            type="range"
+                            min="0"
+                            max="1"
+                            step="0.01"
+                            value={player()?.volume ?? 1}
+                            aria-label="Volume"
+                            onInput={(event) => void playerVolume(Number(event.currentTarget.value)).catch(console.error)}
+                        />
+                    </label>
                 </div>
             </div>
 
@@ -128,6 +177,16 @@ export const MiniPlayer: Component = () => {
                 <div class="mini-progress">
                     <div class="mini-progress-fill" style={{ width: `${(player()!.progress ?? 0) * 100}%` }}/>
                 </div>
+            </Show>
+            <Show when={showQueue()}>
+                <aside class="mini-queue" aria-label="Playback queue">
+                    <div class="mini-queue-title">Queue</div>
+                    <Show when={(player()?.queue.length ?? 0) > 0} fallback={<div class="mini-queue-empty">Queue is empty</div>}>
+                        <For each={player()?.queue ?? []}>
+                            {(item) => <div class="mini-queue-item"><strong>{item.title}</strong><span>{item.artist}</span></div>}
+                        </For>
+                    </Show>
+                </aside>
             </Show>
         </section>
     );
